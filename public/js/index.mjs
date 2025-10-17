@@ -1,6 +1,7 @@
 
 // file: index.mjs
 
+import { Entity } from './entities/Entity.mjs'
 
 const { floor, round, hypot, atan2 } = Math
 
@@ -20,142 +21,6 @@ function mod(n, m) {
 function metersToTiles(meters) {
   return meters * 3
 }
-
-
-// base abstract game object
-class GameObject {
-  constructor(options = {}) {}
-}
-
-// walkable lower tiles: grass, dirt, etc.
-class FloorTile extends GameObject {}
-
-// impassable middle tiles: stone, wood, etc,
-class WallTile extends GameObject {}
-
-// walkable upper tiles
-class CeilTile extends GameObject {}
-
-// soldiers, trees, rocks, guns, bullets, etc
-class Entity extends GameObject {
-
-  constructor(options = {}) {
-    super(options)
-    this.x = options.x ?? 0
-    this.y = options.y ?? 0
-    this.size = options.size ?? 0
-    this.color = options.color ?? 'White'
-    this.speed = options.speed ?? 0
-    this.speedMax = options.speedMax ?? this.speed
-    this.viewAngle = options.viewAngle ?? 0
-    this.player = options.player ?? false
-    this.health = options.health ?? 0
-    this.alive = options.alive ?? false
-    this.title = options.title ?? null
-    this.sprite = options.sprite ?? null
-  }
-
-  update(deltaTime, engine) {
-
-    if (this.player) {
-
-      const { camera, controls, gc } = engine
-      const { width, height } = gc.canvas
-      const hWidth = width * .5
-      const hHeight = height * .5
-      
-      let speed = deltaTime
-      speed *= controls.keys.get('ShiftLeft')
-        ? this.speedMax
-        : this.speed
-
-      let x = 0
-      let y = 0
-
-      if (controls.keys.get('KeyD')) x += 1
-      if (controls.keys.get('KeyA')) x -= 1
-      if (controls.keys.get('KeyS')) y += 1
-      if (controls.keys.get('KeyW')) y -= 1
-
-      const length = hypot(x, y)
-      
-      if (length !== 0) {
-        x /= length
-        y /= length
-        this.x += x * speed
-        this.y += y * speed
-        if (controls.keys.get('ShiftLeft')) {
-          this.viewAngle = atan2(y, x)
-        }
-      }
-
-      if (
-        !controls.keys.get('ShiftLeft')
-        && controls.pointer.x !== null
-        && controls.pointer.y !== null
-      ) {
-        this.viewAngle = atan2(
-          controls.pointer.y - hHeight,
-          controls.pointer.x - hWidth
-        )
-      }
-     
-
-    }
-
-  }
-
-  render({ canvas, context }, camera, controls) {
- 
-    const { width, height } = canvas
-    const hWidth = width * .5
-    const hHeight = height * .5
-    const xOffset = (this.x - camera.x) * camera.scale
-    const yOffset = (this.y - camera.y) * camera.scale
-    const x = hWidth + xOffset
-    const y = hHeight + yOffset
- 
-    const { buttons, pointer, keys } = controls
-    if (
-      controls.buttons.get(2)
-      && !keys.get('ShiftLeft')
-      && pointer.x !== null
-      && pointer.y !== null
-    ) {
-      context.strokeStyle = 'White'
-      context.beginPath()
-      context.moveTo(hWidth, hHeight)
-      context.lineTo(pointer.x, pointer.y)
-      context.stroke()
-    }
-    
-    if (this.sprite) {
-      context.save()
-      context.translate(x, y)
-      context.rotate(this.viewAngle)
-      context.drawImage(
-        this.sprite,
-        -this.sprite.width * .5,
-        -this.sprite.height * .5,
-        this.sprite.width,
-        this.sprite.height
-      )
-      context.restore()
-    } else {
-      // if entity is circle
-      const size = camera.scale * (this.size * .5)
-      context.beginPath()
-      context.arc(x, y, size, 0, PIx2)
-      context.fillStyle = this.color
-      context.fill()
-    }
-
-  }
-
-}
-
-// fire, light, smoke, mist, leafs, etc
-class Particle extends GameObject {}
 
 
 // game engine objects
@@ -181,24 +46,24 @@ class Controls {
       this.keys.set(code, type === 'keydown')
     }
   }
-  
+
   updateButtons({ type, button }) {
     if (['pointerdown', 'pointerup'].includes(type)) {
       this.buttons.set(button, type === 'pointerdown')
     }
   }
-  
+
   contextMenu(event) {
     event.preventDefault()
   }
-  
+
   pointerMove(event) {
     const { clientX, clientY, target } = event
     const domRect = target.getBoundingClientRect()
     this.pointer.x = clientX - domRect.left
     this.pointer.y = clientY - domRect.top
   }
-  
+
   pointerLeave(event) {
     this.pointer.x = null
     this.pointer.y = null
@@ -376,9 +241,9 @@ class GC {
 }
 
 class VectorImage {
-  
+
   static createSoldierSprite(engine, scale = 1) {
- 
+
     const size = engine.camera.scale * 1.5 * scale
     const factor = .6875
     const gc = new GC(size * factor, size)
@@ -403,7 +268,7 @@ class VectorImage {
 
     context.strokeStyle = 'White'
     context.fillStyle = 'Black'
-    
+
     context.fillRect(bodyX, bodyY, bodyW, bodyH)
     context.strokeRect(bodyX, bodyY, bodyW, bodyH)
 
@@ -435,14 +300,14 @@ class VectorImage {
     context.arc(headX, headY, headR, 0, PIx2)
     context.fill()
     context.stroke()
-    
+
     return gc.canvas
   }
-  
+
   static drawSprite(sprite, parent) {
     parent.appendChild(sprite)
   }
-  
+
 }
 
 
@@ -508,7 +373,7 @@ class UberEngine {
       gc: this.gc,
       entities: this.entities,
     })
-    
+
     this.render(this.gc)
 
     if (this.showFPS) {
@@ -564,31 +429,31 @@ engine.update = function(deltaTime) {
 }
 
 engine.render = function({ canvas, context }) {
-  
+
   const { pointer } = this.controls
-  
+
   if (pointer.x === null || pointer.y === null) return
   context.strokeStyle = 'White'
   context.beginPath()
   context.arc(pointer.x, pointer.y, 8, 0, PIx2)
   context.stroke()
-  
+
   //const { buttons } = this.controls
   //const player = this.camera.target
-  
+
   //if (buttons.get(0) || buttons.get(2)) {
-  //  
+  //
   //  const { width, height } = canvas
   //  const hWidth = width * .5
   //  const hHeight = height * .5
-  //  
+  //
   //  context.strokeStyle = 'White'
   //  context.beginPath()
   //  context.moveTo(hWidth, hHeight)
   //  context.lineTo(pointer.x, pointer.y)
   //  context.stroke()
   //}
-  
+
 }
 
 engine.run()

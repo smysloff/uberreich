@@ -2,12 +2,54 @@
 // file: server.mjs
 
 import http from 'node:http'
-import { extname } from 'node:path'
+import { extname, resolve, join, dirname } from 'node:path'
 import { open } from 'node:fs/promises'
+import { argv, exit } from 'node:process'
 
 const port = 6969
 const host = '0.0.0.0'
 
+function getEntryPoint() {
+  return resolve(argv[1])
+}
+
+function getExtensionFromFilename(filename) {
+  const type = typeof filename
+  if (type !== 'string') {
+    throw new TypeError(
+      `'filename' must be of 'string' type, but `
+        + `'${ type }' was passed`
+    )
+  }
+  return extname(filename).slice(1)
+}
+
+function getDirectoryFromExtension(extension) {
+  const type = typeof extension
+  if (type !== 'string') {
+    throw new TypeError(
+      `'extension' must be of 'string' type, but `
+        + `'${ type }' was passed`
+    )
+  }
+  const rootDirectory = dirname(getEntryPoint())
+  switch (extension) {
+    case 'html': return join(rootDirectory, 'views')
+    default:     return join(rootDirectory, 'public')
+  }
+}
+
+function getDirectoryFromFilename(filename) {
+  const type = typeof filename
+  if (type !== 'string') {
+    throw new TypeError(
+      `'filename' must be of 'string' type, but `
+        + `'${ type }' was passed`
+    )
+  }
+  const extension = getExtensionFromFilename(filename)
+  return getDirectoryFromExtension(extension)
+}
 
 class MimeType {
 
@@ -20,9 +62,20 @@ class MimeType {
     mjs: 'text/javascript',
   }))
 
-  static fromFileName(filename) {
-    const ext = extname(filename).slice(1)
-    return MimeType.types.get(ext) ?? MimeType.defaultType
+  static getTypeFromFilename(filename) {
+    const extension = getExtensionFromFilename(filename)
+    return MimeType.getTypeFromExtension(extension)
+  }
+
+  static getTypeFromExtension(extension) {
+    const type = typeof extension
+    if (type !== 'string') {
+      throw new TypeError(
+        `'extension' must be of 'string' type, but `
+          + `'${ type }' was passed`
+      )
+    }
+    return MimeType.types.get(extension) ?? MimeType.defaultType
   }
 
 }
@@ -34,8 +87,12 @@ async function serveStaticFile(
   statusCode = 200
 ) {
 
+  const mimeType  = MimeType.getTypeFromFilename(filename)
+  const directory = getDirectoryFromFilename(filename)
+
+  filename = resolve(directory, filename.slice(1))
+
   let fileHandle
-  const mimeType = MimeType.fromFileName(filename)
 
   try {
 
@@ -82,29 +139,36 @@ httpServer.on('request', async (request, response) => {
 
   try {
 
-    const url =
+    let url =
       new URL(request.url, `http://${ request.headers.host }`)
 
-    if (url.pathname === '/') {
-      await serveStaticFile(response, 'index.html')
-    }
+    switch (url.pathname) {
 
-    else if (url.pathname === '/index.mjs') {
-      await serveStaticFile(response, 'index.mjs')
-    }
+      case '/home.html':
+        return await serveStaticFile(response, '/error404.html')
 
-    else {
-      await serveStaticFile(response, 'error404.html', 404)
+      case '/':
+        return await serveStaticFile(response, '/home.html')
+
+      default:
+        return await serveStaticFile(response, url.pathname)
+
     }
 
   } catch (error) {
+
     if (response.headersSent) {
+
       response.destroy()
+
     } else {
+
       response.statusCode = 500
       response.setHeader('Content-Type', 'text/plain')
       response.end('Internal Server Error')
+
     }
+
     console.error('Request handling error:', error)
   }
 
